@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"log"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/gorilla/mux"
@@ -109,61 +110,24 @@ func (m *AntiSpamMiddleware) CheckTopicCreate(userID uint, content string) *Anti
 }
 
 // CheckCommentCreate 检查创建评论
+// 注意：已完全禁用评论的频率限制和内容质量检查，只保留空内容检查
 func (m *AntiSpamMiddleware) CheckCommentCreate(userID uint, content string) *AntiSpamCheckResult {
 	log.Printf("[antispam] checking comment create, userID: %d, content length: %d", userID, len(content))
 
-	// 1. 禁言状态检查
-	isBanned, banReason := m.rateLimit.CheckBanStatus(userID)
-	if isBanned {
-		log.Printf("[antispam] comment rejected - user banned, userID: %d, reason: %s", userID, banReason)
+	// 1. 只检查空内容
+	if strings.TrimSpace(content) == "" {
+		log.Printf("[antispam] comment rejected - empty content, userID: %d", userID)
 		return &AntiSpamCheckResult{
 			Allowed: false,
-			Reason:  banReason,
+			Reason:  "内容不能为空",
 		}
 	}
 
-	// 2. 频率限制检查
-	rateResult := m.rateLimit.CheckCommentRateLimit(userID, time.Now())
-	if !rateResult.Allowed {
-		log.Printf("[antispam] comment rejected - rate limit, userID: %d, reason: %s, retryAfter: %d",
-			userID, rateResult.Reason, rateResult.RetryAfter)
-		return &AntiSpamCheckResult{
-			Allowed:    false,
-			Reason:     rateResult.Reason,
-			RetryAfter: rateResult.RetryAfter,
-		}
-	}
-
-	// 3. 内容质量检查
-	if err := m.quality.ValidateContent(content); err != nil {
-		log.Printf("[antispam] comment rejected - quality failed, userID: %d, reason: %s, will deduct rep",
-			userID, err.Error())
-		m.reputation.ChangeReputation(userID, -1, "发布低质量内容", 0)
-		return &AntiSpamCheckResult{
-			Allowed: false,
-			Reason:  err.Error(),
-		}
-	}
-
-	// 4. 重复内容检查
-	if err := m.rateLimit.CheckDuplicate(userID, content, "comment", 1); err != nil {
-		log.Printf("[antispam] comment rejected - duplicate, userID: %d, reason: %s", userID, err.Error())
-		return &AntiSpamCheckResult{
-			Allowed: false,
-			Reason:  err.Error(),
-		}
-	}
-
-	// 5. 验证码检查
-	needsCaptcha := m.reputation.NeedsCaptcha(userID)
-	if needsCaptcha {
-		log.Printf("[antispam] comment needs captcha, userID: %d", userID)
-	}
-
-	log.Printf("[antispam] comment check passed, userID: %d, needsCaptcha: %v", userID, needsCaptcha)
+	// 2. 完全通过（禁用频率限制、内容质量检查、重复内容检查）
+	log.Printf("[antispam] comment check passed (restrictions disabled), userID: %d", userID)
 	return &AntiSpamCheckResult{
 		Allowed:      true,
-		NeedsCaptcha: needsCaptcha,
+		NeedsCaptcha: false,
 	}
 }
 
