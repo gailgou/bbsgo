@@ -63,9 +63,16 @@ func fetchTopics(forumID, tagID int, sort string, page, pageSize int, currentUse
 	var total int64
 
 	// 构建查询条件：过滤活跃的私密帖子（仅作者和管理员可见）
-	// 条件：非私密 或 已结束私密 或 是自己的帖子
+	// 活跃的私密帖子定义：
+	// - is_private = true
+	// - private_ended = false
+	// - 没有过期时间 或 过期时间 > 当前时间
+	// 可见的帖子：非活跃私密帖子 或 是自己的帖子
 	now := time.Now()
-	privateCondition := "(is_private = ? OR private_ended = ? OR (is_private = ? AND (private_expire_at IS NULL OR private_expire_at < ?)))"
+	// 基础条件：过滤掉活跃的私密帖子
+	// 活跃的私密帖子 = (is_private = true AND private_ended = false AND (private_expire_at IS NULL OR private_expire_at > now))
+	// 所以可见条件 = NOT (活跃的私密帖子) = is_private = false OR private_ended = true OR (private_expire_at IS NOT NULL AND private_expire_at <= now)
+	privateCondition := "(is_private = ? OR private_ended = ? OR (private_expire_at IS NOT NULL AND private_expire_at <= ?))"
 	if currentUserID > 0 {
 		// 已登录用户可以看到自己的私密帖子
 		privateCondition = fmt.Sprintf("(%s OR user_id = %d)", privateCondition, currentUserID)
@@ -73,7 +80,7 @@ func fetchTopics(forumID, tagID int, sort string, page, pageSize int, currentUse
 
 	// 构建查询
 	query := database.DB.Model(&models.Topic{}).
-		Where(privateCondition, false, true, true, now)
+		Where(privateCondition, false, true, now)
 	if forumID > 0 {
 		query = query.Where("forum_id = ?", forumID)
 	}
@@ -92,7 +99,7 @@ func fetchTopics(forumID, tagID int, sort string, page, pageSize int, currentUse
 
 	// 构建查询
 	dbQuery := database.DB.Preload("User").Preload("Forum").Preload("Tags").
-		Where(privateCondition, false, true, true, now)
+		Where(privateCondition, false, true, now)
 	if forumID > 0 {
 		dbQuery = dbQuery.Where("forum_id = ?", forumID)
 	}
