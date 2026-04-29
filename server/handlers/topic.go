@@ -58,8 +58,10 @@ func fetchTopics(forumID, tagID int, sort string, page, pageSize int) (map[strin
 	var topics []models.Topic
 	var total int64
 
-	// 构建查询
-	query := database.DB.Model(&models.Topic{})
+	// 构建查询 - 排除隐藏的帖子和回收站的帖子
+	query := database.DB.Model(&models.Topic{}).
+		Where("is_hidden = ?", false).
+		Where("is_in_recycle = ?", false)
 	if forumID > 0 {
 		query = query.Where("forum_id = ?", forumID)
 	}
@@ -76,8 +78,10 @@ func fetchTopics(forumID, tagID int, sort string, page, pageSize int) (map[strin
 	// 计算偏移量
 	offset := (page - 1) * pageSize
 
-	// 构建查询
-	dbQuery := database.DB.Preload("User").Preload("Forum").Preload("Tags")
+	// 构建查询 - 排除隐藏的帖子和回收站的帖子
+	dbQuery := database.DB.Preload("User").Preload("Forum").Preload("Tags").
+		Where("is_hidden = ?", false).
+		Where("is_in_recycle = ?", false)
 	if forumID > 0 {
 		dbQuery = dbQuery.Where("forum_id = ?", forumID)
 	}
@@ -225,10 +229,13 @@ func CreateTopic(w http.ResponseWriter, r *http.Request) {
 
 	// 解析请求体
 	var req struct {
-		Title    string   `json:"title"`     // 话题标题
-		Content  string   `json:"content"`   // 话题内容
-		ForumID  uint     `json:"forum_id"`  // 版块ID
-		TagNames []string `json:"tag_names"` // 标签名称列表
+		Title       string   `json:"title"`        // 话题标题
+		Content     string   `json:"content"`      // 话题内容
+		ForumID     uint     `json:"forum_id"`     // 版块ID
+		TagNames    []string `json:"tag_names"`    // 标签名称列表
+		ExpireRule  string   `json:"expire_rule"`  // 到期规则：hide/recycle/delete/permanent
+		ExpireValue int      `json:"expire_value"` // 到期时间值
+		ExpireUnit  string   `json:"expire_unit"`  // 时间单位：second/minute/hour/day/week/month/year
 	}
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		log.Printf("create topic: failed to decode request body, error: %v", err)
@@ -240,6 +247,50 @@ func CreateTopic(w http.ResponseWriter, r *http.Request) {
 	if req.Title == "" || req.Content == "" || req.ForumID == 0 {
 		log.Printf("create topic: incomplete topic info, title: %s, forumID: %d", req.Title, req.ForumID)
 		errors.Error(w, errors.CodeIncompleteInfo, "")
+		return
+	}
+
+	// 验证生命周期参数
+	if req.ExpireRule == "" {
+		req.ExpireRule = models.ExpireRulePermanent
+	}
+	if req.ExpireUnit == "" {
+		req.ExpireUnit = models.ExpireUnitDay
+	}
+
+	// 验证到期规则有效性
+	validRules := map[string]bool{
+		models.ExpireRuleHide:      true,
+		models.ExpireRuleRecycle:   true,
+		models.ExpireRuleDelete:    true,
+		models.ExpireRulePermanent: true,
+	}
+	if !validRules[req.ExpireRule] {
+		log.Printf("create topic: invalid expire rule: %s", req.ExpireRule)
+		errors.Error(w, errors.CodeInvalidParams, "无效的到期规则")
+		return
+	}
+
+	// 验证时间单位有效性
+	validUnits := map[string]bool{
+		models.ExpireUnitSecond: true,
+		models.ExpireUnitMinute: true,
+		models.ExpireUnitHour:   true,
+		models.ExpireUnitDay:    true,
+		models.ExpireUnitWeek:   true,
+		models.ExpireUnitMonth:  true,
+		models.ExpireUnitYear:   true,
+	}
+	if !validUnits[req.ExpireUnit] {
+		log.Printf("create topic: invalid expire unit: %s", req.ExpireUnit)
+		errors.Error(w, errors.CodeInvalidParams, "无效的时间单位")
+		return
+	}
+
+	// 验证到期值（如果不是永久有效）
+	if req.ExpireRule != models.ExpireRulePermanent && req.ExpireValue <= 0 {
+		log.Printf("create topic: invalid expire value: %d", req.ExpireValue)
+		errors.Error(w, errors.CodeInvalidParams, "到期时间值必须大于0")
 		return
 	}
 
@@ -293,14 +344,22 @@ func CreateTopic(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// 计算到期时间
+	expireAt := models.CalculateExpireAt(req.ExpireValue, req.ExpireUnit, req.ExpireRule)
+
 	// 创建话题
 	topic := models.Topic{
-		Title:        req.Title,
-		Content:      req.Content,
-		UserID:       userID,
-		ForumID:      req.ForumID,
-		AllowComment: true,           // 默认允许评论
-		Tags:         []models.Tag{}, // 初始化 Tags 为空切片，避免 nil 导致的空指针异常
+		Title:             req.Title,
+		Content:           req.Content,
+		UserID:            userID,
+		ForumID:           req.ForumID,
+		AllowComment:      true,              // 默认允许评论
+		Tags:              []models.Tag{},    // 初始化 Tags 为空切片，避免 nil 导致的空指针异常
+		ExpireRule:        req.ExpireRule,
+		ExpireValue:       req.ExpireValue,
+		ExpireUnit:        req.ExpireUnit,
+		ExpireAt:          expireAt,
+		LifecycleProcessed: false,
 	}
 
 	if err := database.DB.Create(&topic).Error; err != nil {
@@ -373,6 +432,12 @@ func CreateTopic(w http.ResponseWriter, r *http.Request) {
 
 	// 清除首页缓存
 	cache.HomePageCache.InvalidateTopics()
+
+	// 记录生命周期操作日志（如果设置了到期规则）
+	if req.ExpireRule != models.ExpireRulePermanent {
+		lifecycleService := services.GetTopicLifecycleService()
+		go lifecycleService.CreateTopicLifecycleLog(&topic)
+	}
 
 	// 检查并授予勋章
 	go badgeService.CheckAndAwardBadges(userID)

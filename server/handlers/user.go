@@ -130,11 +130,19 @@ func GetCurrentUserTopics(w http.ResponseWriter, r *http.Request) {
 
 	offset := (page - 1) * pageSize
 
-	if err := database.DB.Model(&models.Topic{}).Where("user_id = ?", userID).Count(&total).Error; err != nil {
+	// 统计总数 - 排除回收站的帖子（回收站的帖子在"回收站"选项卡中显示）
+	if err := database.DB.Model(&models.Topic{}).
+		Where("user_id = ?", userID).
+		Where("is_in_recycle = ?", false).
+		Count(&total).Error; err != nil {
 		log.Printf("get current user topics: failed to count topics, userID: %d, error: %v", userID, err)
 	}
 
-	if err := database.DB.Where("user_id = ?", userID).Preload("User").Preload("Forum").
+	// 查询列表 - 排除回收站的帖子（回收站的帖子在"回收站"选项卡中显示）
+	// 注意：自己的帖子可以显示隐藏的帖子
+	if err := database.DB.Where("user_id = ?", userID).
+		Where("is_in_recycle = ?", false).
+		Preload("User").Preload("Forum").
 		Order("created_at DESC").Offset(offset).Limit(pageSize).Find(&topics).Error; err != nil {
 		log.Printf("get current user topics: failed to query topics, userID: %d, error: %v", userID, err)
 		errors.Error(w, errors.CodeServerInternal, "")
@@ -320,9 +328,17 @@ func GetUserTopics(w http.ResponseWriter, r *http.Request) {
 	var topics []models.Topic
 	var total int64
 
-	database.DB.Model(&models.Topic{}).Where("user_id = ?", userID).Count(&total)
+	// 统计总数 - 排除隐藏的帖子和回收站的帖子
+	database.DB.Model(&models.Topic{}).
+		Where("user_id = ?", userID).
+		Where("is_hidden = ?", false).
+		Where("is_in_recycle = ?", false).
+		Count(&total)
 
+	// 查询列表 - 排除隐藏的帖子和回收站的帖子
 	if err := database.DB.Where("user_id = ?", userID).
+		Where("is_hidden = ?", false).
+		Where("is_in_recycle = ?", false).
 		Preload("User").Preload("Forum").
 		Order("created_at DESC").
 		Offset(offset).Limit(pageSize).
