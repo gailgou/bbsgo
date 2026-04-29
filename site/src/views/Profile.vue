@@ -146,7 +146,27 @@
         </div>
       </aside>
       <div class="order-1 lg:order-2 flex-1 min-w-0">
-        <div class="bg-slate-100 rounded-lg shadow-sm">
+        <!-- 选项卡导航 -->
+        <div v-if="isCurrentUser" class="bg-white rounded-lg shadow-sm mb-4 p-2">
+          <div class="flex space-x-2">
+            <button @click="activeTab = 'topics'"
+              :class="['px-4 py-2 rounded-lg text-sm font-medium transition-colors', activeTab === 'topics' ? 'bg-blue-500 text-white' : 'text-gray-600 hover:bg-gray-100']">
+              我的帖子
+            </button>
+            <button @click="activeTab = 'recycle'"
+              :class="['px-4 py-2 rounded-lg text-sm font-medium transition-colors', activeTab === 'recycle' ? 'bg-blue-500 text-white' : 'text-gray-600 hover:bg-gray-100']">
+              回收站
+              <span v-if="recycleTopics.length > 0" class="ml-1 px-1.5 py-0.5 bg-red-500 text-white text-xs rounded-full">{{ recycleTopics.length }}</span>
+            </button>
+            <button @click="activeTab = 'logs'"
+              :class="['px-4 py-2 rounded-lg text-sm font-medium transition-colors', activeTab === 'logs' ? 'bg-blue-500 text-white' : 'text-gray-600 hover:bg-gray-100']">
+              操作日志
+            </button>
+          </div>
+        </div>
+
+        <!-- 我的帖子 -->
+        <div v-if="!isCurrentUser || activeTab === 'topics'" class="bg-slate-100 rounded-lg shadow-sm">
           <div class="p-3 sm:p-4">
             <div v-if="userTopics.length > 0" class="space-y-3">
               <div v-for="topic in userTopics" :key="topic.id"
@@ -205,6 +225,74 @@
             </div>
             <div v-else class="text-center text-gray-400 py-8 lg:py-12 text-sm">
               {{ t('topic.noTopics') }}
+            </div>
+          </div>
+        </div>
+
+        <!-- 回收站 -->
+        <div v-if="isCurrentUser && activeTab === 'recycle'" class="bg-slate-100 rounded-lg shadow-sm">
+          <div class="p-3 sm:p-4">
+            <div v-if="recycleTopics.length > 0" class="space-y-3">
+              <div v-for="topic in recycleTopics" :key="topic.id"
+                class="bg-white rounded-lg border border-gray-100 p-3 sm:p-4">
+                <div class="flex items-center justify-between mb-2">
+                  <div class="flex items-center space-x-2">
+                    <span class="inline-flex items-center px-2 py-0.5 bg-orange-100 text-orange-700 text-xs rounded">
+                      回收站
+                    </span>
+                    <span v-if="topic.recycle_at" class="text-xs text-gray-400">{{ formatTime(topic.recycle_at) }} 移入</span>
+                  </div>
+                </div>
+                <div class="font-medium text-gray-900 mb-2">{{ topic.title }}</div>
+                <div class="text-xs text-gray-500 mb-3 line-clamp-2">{{ topic.content?.replace(/<[^>]+>/g, '').substring(0, 150) }}</div>
+                <div class="flex items-center space-x-3">
+                  <button @click="restoreTopic(topic)"
+                    class="inline-flex items-center px-3 py-1.5 bg-blue-500 text-white text-xs rounded-lg hover:bg-blue-600 transition-colors">
+                    <svg class="w-3.5 h-3.5 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 10h10a8 8 0 018 8v2M3 10l6 6m-6-6l6-6"></path>
+                    </svg>
+                    恢复
+                  </button>
+                  <span class="text-xs text-gray-400">{{ formatTime(topic.created_at) }} 发布</span>
+                </div>
+              </div>
+            </div>
+            <div v-else class="text-center text-gray-400 py-8 lg:py-12 text-sm">
+              回收站暂无内容
+            </div>
+          </div>
+        </div>
+
+        <!-- 生命周期日志 -->
+        <div v-if="isCurrentUser && activeTab === 'logs'" class="bg-slate-100 rounded-lg shadow-sm">
+          <div class="p-3 sm:p-4">
+            <div v-if="lifecycleLogs.length > 0" class="space-y-3">
+              <div v-for="log in lifecycleLogs" :key="log.id"
+                class="bg-white rounded-lg border border-gray-100 p-3 sm:p-4">
+                <div class="flex items-center justify-between mb-2">
+                  <div class="flex items-center space-x-2">
+                    <span :class="[
+                      'inline-flex items-center px-2 py-0.5 text-xs rounded',
+                      log.action === 'hide' ? 'bg-gray-100 text-gray-700' :
+                      log.action === 'recycle' ? 'bg-orange-100 text-orange-700' :
+                      log.action === 'delete' ? 'bg-red-100 text-red-700' :
+                      log.action === 'restore' ? 'bg-green-100 text-green-700' :
+                      log.action === 'publish' ? 'bg-blue-100 text-blue-700' :
+                      'bg-gray-100 text-gray-700'
+                    ]">
+                      {{ getActionLabel(log.action) }}
+                    </span>
+                  </div>
+                  <span class="text-xs text-gray-400">{{ formatTime(log.action_time) }}</span>
+                </div>
+                <div class="font-medium text-gray-900 mb-1">{{ log.topic_title }}</div>
+                <div v-if="log.expire_rule && log.expire_rule !== 'permanent'" class="text-xs text-gray-500">
+                  到期规则：{{ getExpireRuleLabel(log.expire_rule) }}
+                </div>
+              </div>
+            </div>
+            <div v-else class="text-center text-gray-400 py-8 lg:py-12 text-sm">
+              暂无操作日志
             </div>
           </div>
         </div>
@@ -647,6 +735,28 @@ async function restoreTopic(topic) {
       ElMessage.error(t(getErrorI18nKey(e?.code)))
     }
   }
+}
+
+function getActionLabel(action) {
+  const labels = {
+    'publish': '发布帖子',
+    'hide': '自动隐藏',
+    'recycle': '移入回收站',
+    'delete': '永久删除',
+    'restore': '恢复帖子',
+    'update': '更新设置'
+  }
+  return labels[action] || action
+}
+
+function getExpireRuleLabel(rule) {
+  const labels = {
+    'permanent': '永久有效',
+    'hide': '自动隐藏',
+    'recycle': '移入回收站',
+    'delete': '定时删除'
+  }
+  return labels[rule] || rule
 }
 
 async function toggleLike(topic) {
