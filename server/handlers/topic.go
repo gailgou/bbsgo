@@ -263,10 +263,11 @@ func prepareTopicResponse(topic *models.Topic, r *http.Request) map[string]inter
 	// 如果未解锁，只返回部分内容
 	if !isUnlocked {
 		response["is_unlocked"] = false
-		// 截取内容预览
+		// 截取内容预览（按字符数而非字节数）
 		content := topic.Content
-		if len(content) > topic.PreviewLength {
-			response["content"] = content[:topic.PreviewLength] + "..."
+		runes := []rune(content)
+		if len(runes) > topic.PreviewLength {
+			response["content"] = string(runes[:topic.PreviewLength]) + "..."
 		} else {
 			response["content"] = content
 		}

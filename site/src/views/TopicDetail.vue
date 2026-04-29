@@ -911,24 +911,53 @@ async function toggleLike() {
   }
 
   try {
+    // 如果启用了解锁功能且当前是未点赞状态，则只能点赞，不能取消
+    const isUnlockMode = topic.value.is_unlock_enabled && !topic.value.is_unlocked
+    
     if (liked.value) {
+      // 已点赞状态
+      if (isUnlockMode) {
+        // 如果是解锁模式且未解锁，提示用户不能取消点赞
+        ElMessage.warning('解锁期间不能取消点赞')
+        return
+      }
+      // 正常取消点赞
       await api.delete(`/likes?target_type=topic&target_id=${topic.value.id}`)
       topic.value.like_count--
+      liked.value = false
     } else {
+      // 未点赞状态，执行点赞
       await api.post('/likes', {
         target_type: 'topic',
         target_id: topic.value.id
       })
       topic.value.like_count++
-    }
-    liked.value = !liked.value
-    
-    // 如果启用了解锁功能，重新加载话题数据以检查解锁状态
-    if (topic.value.is_unlock_enabled) {
-      setTimeout(async () => {
-        await loadTopic()
-        ElMessage.success('互动成功，正在检查解锁状态...')
-      }, 500)
+      liked.value = true
+      
+      // 如果启用了解锁功能，检查是否解锁
+      if (isUnlockMode) {
+        // 等待一小段时间让后端处理解锁逻辑
+        setTimeout(async () => {
+          // 重新加载话题数据以检查解锁状态
+          // 但需要保存当前的点赞状态，避免被重置
+          const currentLiked = liked.value
+          const currentLikeCount = topic.value.like_count
+          
+          await loadTopic()
+          
+          // 如果点赞状态被错误地重置了，恢复它
+          if (liked.value !== currentLiked) {
+            liked.value = currentLiked
+            topic.value.like_count = currentLikeCount
+          }
+          
+          if (topic.value.is_unlocked) {
+            ElMessage.success('恭喜！内容已解锁')
+          } else {
+            ElMessage.success('点赞成功，请继续完成其他互动')
+          }
+        }, 800)
+      }
     }
   } catch (e) {
     console.error(e)
@@ -1114,12 +1143,20 @@ async function submitPost() {
     replyTo.value = null
     replyToUser.value = null
     
-    // 如果启用了解锁功能，重新加载话题数据以检查解锁状态
-    if (topic.value.is_unlock_enabled) {
+    // 检查是否启用了解锁功能
+    const isUnlockMode = topic.value.is_unlock_enabled && !topic.value.is_unlocked
+    
+    if (isUnlockMode) {
+      // 等待一小段时间让后端处理解锁逻辑
       setTimeout(async () => {
         await loadTopic()
-        ElMessage.success('评论成功，正在检查解锁状态...')
-      }, 500)
+        
+        if (topic.value.is_unlocked) {
+          ElMessage.success('恭喜！内容已解锁')
+        } else {
+          ElMessage.success('评论成功，请继续完成其他互动')
+        }
+      }, 800)
     } else {
       loadTopic()
       ElMessage.success(t('topic.commentSuccess'))

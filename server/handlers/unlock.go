@@ -9,6 +9,10 @@ import (
 // checkAndCreateUnlockRecord 检查并创建解锁记录
 // 当用户完成指定互动（点赞或评论）后，检查是否满足解锁条件
 // 如果满足条件且用户尚未解锁，则创建解锁记录
+// 解锁逻辑：用户只要完成了对应的互动（点赞或评论）就解锁
+// - 如果解锁类型是 "like"：用户点赞后解锁
+// - 如果解锁类型是 "comment"：用户评论后解锁
+// - 如果解锁类型是 "both"：用户需要同时点赞和评论才能解锁
 func checkAndCreateUnlockRecord(userID uint, topicID uint, actionType string) {
 	// 查询话题信息
 	var topic models.Topic
@@ -40,32 +44,48 @@ func checkAndCreateUnlockRecord(userID uint, topicID uint, actionType string) {
 
 	switch topic.UnlockType {
 	case "like":
-		// 只需要点赞
-		if actionType == "like" && topic.LikeCount >= topic.UnlockLikeCount {
+		// 只需要点赞：用户只要点赞了就解锁
+		if actionType == "like" {
 			isUnlocked = true
 			unlockType = "like"
 		}
 	case "comment":
-		// 只需要评论
-		if actionType == "comment" && topic.ReplyCount >= topic.UnlockCommentCount {
+		// 只需要评论：用户只要评论了就解锁
+		if actionType == "comment" {
 			isUnlocked = true
 			unlockType = "comment"
 		}
 	case "both":
-		// 需要两者都满足
-		likeSatisfied := topic.LikeCount >= topic.UnlockLikeCount
-		commentSatisfied := topic.ReplyCount >= topic.UnlockCommentCount
-		
-		// 检查当前操作是否帮助满足了条件
-		if actionType == "like" {
-			// 如果是点赞操作，检查点赞后是否满足条件
-			likeSatisfied = (topic.LikeCount) >= topic.UnlockLikeCount
-		} else if actionType == "comment" {
-			// 如果是评论操作，检查评论后是否满足条件
-			commentSatisfied = (topic.ReplyCount) >= topic.UnlockCommentCount
+		// 需要两者都满足：用户需要同时点赞和评论
+		// 检查用户是否已经完成了另一个互动
+		var hasLiked bool
+		var hasCommented bool
+
+		// 检查用户是否已经点赞
+		if actionType == "comment" {
+			// 如果当前是评论操作，检查用户是否已经点赞
+			var like models.Like
+			if err := database.DB.Where("user_id = ? AND target_type = ? AND target_id = ?", userID, "topic", topicID).First(&like).Error; err == nil {
+				hasLiked = true
+			}
 		}
-		
-		if likeSatisfied && commentSatisfied {
+
+		// 检查用户是否已经评论
+		if actionType == "like" {
+			// 如果当前是点赞操作，检查用户是否已经评论
+			var comment models.Comment
+			if err := database.DB.Where("user_id = ? AND topic_id = ?", userID, topicID).First(&comment).Error; err == nil {
+				hasCommented = true
+			}
+		}
+
+		// 判断是否满足解锁条件
+		if actionType == "like" && hasCommented {
+			// 当前是点赞，且已经评论过
+			isUnlocked = true
+			unlockType = "both"
+		} else if actionType == "comment" && hasLiked {
+			// 当前是评论，且已经点赞过
 			isUnlocked = true
 			unlockType = "both"
 		}
@@ -85,5 +105,7 @@ func checkAndCreateUnlockRecord(userID uint, topicID uint, actionType string) {
 		}
 
 		log.Printf("check unlock: unlock record created successfully, userID: %d, topicID: %d, unlockType: %s", userID, topicID, unlockType)
+	} else {
+		log.Printf("check unlock: not unlocked yet, userID: %d, topicID: %d, actionType: %s, unlockType: %s", userID, topicID, actionType, topic.UnlockType)
 	}
 }
