@@ -282,6 +282,10 @@ const userStats = ref({
 const userTopics = ref([])
 const followers = ref([])
 const userBadges = ref([])
+
+const activeTab = ref('topics')
+const recycleTopics = ref([])
+const lifecycleLogs = ref([])
 const showEditDialog = ref(false)
 const saving = ref(false)
 const editForm = ref({
@@ -604,6 +608,47 @@ async function loadUserBadges() {
   }
 }
 
+async function loadRecycleTopics() {
+  if (!isCurrentUser.value) return
+  try {
+    const res = await api.get('/user/recycle-topics')
+    recycleTopics.value = res?.list || []
+  } catch (e) {
+    console.error('加载回收站帖子失败', e)
+    ElMessage.error(t(getErrorI18nKey(e?.code)))
+  }
+}
+
+async function loadLifecycleLogs() {
+  if (!isCurrentUser.value) return
+  try {
+    const res = await api.get('/user/lifecycle-logs')
+    lifecycleLogs.value = res?.list || []
+  } catch (e) {
+    console.error('加载生命周期日志失败', e)
+    ElMessage.error(t(getErrorI18nKey(e?.code)))
+  }
+}
+
+async function restoreTopic(topic) {
+  try {
+    await ElMessageBox.confirm('确定要恢复此帖子吗？恢复后帖子将重新显示。', '提示', {
+      confirmButtonText: '确定',
+      cancelButtonText: '取消',
+      type: 'info'
+    })
+    await api.put(`/topics/${topic.id}/restore`)
+    ElMessage.success('帖子已恢复')
+    await loadRecycleTopics()
+    await loadUserTopics()
+  } catch (e) {
+    if (e !== 'cancel') {
+      console.error('恢复帖子失败', e)
+      ElMessage.error(t(getErrorI18nKey(e?.code)))
+    }
+  }
+}
+
 async function toggleLike(topic) {
   if (!userStore.isLoggedIn) {
     ElMessage.warning(t('common.pleaseLoginFirst'))
@@ -654,7 +699,9 @@ onMounted(async () => {
     loadUserTopics(),
     loadFollowers(),
     loadUserStats(),
-    loadUserBadges()
+    loadUserBadges(),
+    loadRecycleTopics(),
+    loadLifecycleLogs()
   ])
 })
 
