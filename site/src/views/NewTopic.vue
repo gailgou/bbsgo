@@ -133,6 +133,42 @@
           </div>
         </div>
 
+        <!-- 帖子生命周期设置 -->
+        <div class="bg-white rounded-2xl shadow-sm border border-gray-200 p-6">
+          <div class="flex items-center justify-between mb-4">
+            <label class="text-gray-800 text-sm font-semibold">帖子生命周期</label>
+            <span class="text-xs text-gray-400">设置帖子到期后的处理方式</span>
+          </div>
+          
+          <div class="space-y-4">
+            <div>
+              <label class="block text-gray-700 text-sm font-medium mb-2">到期规则</label>
+              <el-select v-model="form.expire_rule" class="w-full">
+                <el-option v-for="rule in expireRules" :key="rule.value" :label="rule.label" :value="rule.value" />
+              </el-select>
+            </div>
+            
+            <div v-if="showLifecycle" class="grid grid-cols-2 gap-4">
+              <div>
+                <label class="block text-gray-700 text-sm font-medium mb-2">有效期</label>
+                <el-input-number v-model="form.expire_value" :min="1" :max="9999" class="w-full" />
+              </div>
+              <div>
+                <label class="block text-gray-700 text-sm font-medium mb-2">时间单位</label>
+                <el-select v-model="form.expire_unit" class="w-full">
+                  <el-option v-for="unit in expireUnits" :key="unit.value" :label="unit.label" :value="unit.value" />
+                </el-select>
+              </div>
+            </div>
+            
+            <div v-if="showLifecycle" class="text-xs text-gray-500 bg-gray-50 rounded-lg p-3">
+              <p v-if="form.expire_rule === 'hide'">到期后帖子将自动隐藏，其他用户无法看到，您仍可在个人中心查看</p>
+              <p v-else-if="form.expire_rule === 'recycle'">到期后帖子将移入回收站，您可以在回收站恢复或永久删除</p>
+              <p v-else-if="form.expire_rule === 'delete'">到期后帖子将被永久删除，无法恢复，请谨慎选择</p>
+            </div>
+          </div>
+        </div>
+
         <div class="bg-white rounded-2xl shadow-sm border border-gray-200 overflow-hidden">
           <div class="px-6 py-4 border-b border-gray-100 bg-gray-50">
             <div class="flex items-center justify-between">
@@ -500,7 +536,31 @@ const form = ref({
   title: '',
   content: '',
   forum_id: '',
-  tag_names: []
+  tag_names: [],
+  expire_rule: 'permanent',
+  expire_value: 7,
+  expire_unit: 'day'
+})
+
+const expireRules = [
+  { value: 'permanent', label: '永久有效' },
+  { value: 'hide', label: '自动隐藏' },
+  { value: 'recycle', label: '移入回收站' },
+  { value: 'delete', label: '定时删除' }
+]
+
+const expireUnits = [
+  { value: 'second', label: '秒' },
+  { value: 'minute', label: '分钟' },
+  { value: 'hour', label: '小时' },
+  { value: 'day', label: '天' },
+  { value: 'week', label: '周' },
+  { value: 'month', label: '月' },
+  { value: 'year', label: '年' }
+]
+
+const showLifecycle = computed(() => {
+  return form.value.expire_rule !== 'permanent'
 })
 const forums = ref([])
 const selectedTags = ref([])
