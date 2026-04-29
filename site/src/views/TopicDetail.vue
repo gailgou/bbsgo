@@ -938,25 +938,26 @@ async function toggleLike() {
       if (isUnlockMode) {
         // 等待一小段时间让后端处理解锁逻辑
         setTimeout(async () => {
-          // 重新加载话题数据以检查解锁状态
-          // 但需要保存当前的点赞状态，避免被重置
-          const currentLiked = liked.value
-          const currentLikeCount = topic.value.like_count
-          
-          await loadTopic()
-          
-          // 如果点赞状态被错误地重置了，恢复它
-          if (liked.value !== currentLiked) {
-            liked.value = currentLiked
-            topic.value.like_count = currentLikeCount
+          // 只重新获取话题数据，不调用 checkLikeStatus()
+          try {
+            const id = route.params.id
+            const newTopic = await api.get(`/topics/${id}`)
+            
+            // 只更新话题的解锁相关字段和内容，保持点赞状态
+            topic.value.is_unlocked = newTopic.is_unlocked
+            topic.value.content = newTopic.content
+            topic.value.unlock_progress = newTopic.unlock_progress
+            
+            if (newTopic.is_unlocked) {
+              ElMessage.success('恭喜！内容已解锁')
+            } else {
+              ElMessage.success('点赞成功，请继续完成其他互动')
+            }
+          } catch (e) {
+            console.error('获取话题失败', e)
+            ElMessage.success('点赞成功')
           }
-          
-          if (topic.value.is_unlocked) {
-            ElMessage.success('恭喜！内容已解锁')
-          } else {
-            ElMessage.success('点赞成功，请继续完成其他互动')
-          }
-        }, 800)
+        }, 500)
       }
     }
   } catch (e) {
@@ -1149,14 +1150,30 @@ async function submitPost() {
     if (isUnlockMode) {
       // 等待一小段时间让后端处理解锁逻辑
       setTimeout(async () => {
-        await loadTopic()
-        
-        if (topic.value.is_unlocked) {
-          ElMessage.success('恭喜！内容已解锁')
-        } else {
-          ElMessage.success('评论成功，请继续完成其他互动')
+        try {
+          const id = route.params.id
+          const newTopic = await api.get(`/topics/${id}`)
+          const postsRes = await api.get(`/topics/${id}/comments`)
+          
+          // 只更新话题的解锁相关字段和内容，保持点赞状态
+          topic.value.is_unlocked = newTopic.is_unlocked
+          topic.value.content = newTopic.content
+          topic.value.unlock_progress = newTopic.unlock_progress
+          topic.value.reply_count = newTopic.reply_count
+          
+          // 更新评论列表
+          posts.value = postsRes.list || postsRes || []
+          
+          if (newTopic.is_unlocked) {
+            ElMessage.success('恭喜！内容已解锁')
+          } else {
+            ElMessage.success('评论成功，请继续完成其他互动')
+          }
+        } catch (e) {
+          console.error('获取话题失败', e)
+          ElMessage.success('评论成功')
         }
-      }, 800)
+      }, 500)
     } else {
       loadTopic()
       ElMessage.success(t('topic.commentSuccess'))

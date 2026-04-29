@@ -270,6 +270,10 @@ func CreateComment(w http.ResponseWriter, r *http.Request) {
 	}
 
 	log.Printf("create comment: comment created successfully, id: %d, topicID: %d, userID: %d", comment.ID, topicID, userID)
+	
+	// 检查是否满足解锁条件（同步执行，确保解锁记录在返回前创建）
+	checkAndCreateUnlockRecord(userID, uint(topicID), "comment")
+	
 	errors.Success(w, comment)
 
 	// 清除首页缓存
@@ -277,9 +281,6 @@ func CreateComment(w http.ResponseWriter, r *http.Request) {
 
 	// 检查并授予勋章
 	go commentBadgeService.CheckAndAwardBadges(userID)
-
-	// 检查是否满足解锁条件
-	go checkAndCreateUnlockRecord(userID, uint(topicID), "comment")
 }
 
 // UpdateComment 更新评论处理器

@@ -239,17 +239,17 @@ func prepareTopicResponse(topic *models.Topic, r *http.Request) map[string]inter
 		return response
 	}
 
-	// 获取当前用户ID
-	userID, ok := middleware.GetUserIDFromContext(r.Context())
+	// 获取当前用户ID（使用可选用户ID，支持公开接口）
+	userID := middleware.GetOptionalUserID(r)
 	
 	// 检查是否是作者本人（作者总是可以看到完整内容）
-	if ok && userID == topic.UserID {
+	if userID > 0 && userID == topic.UserID {
 		return response
 	}
 
 	// 检查用户是否已经解锁
 	var isUnlocked bool
-	if ok {
+	if userID > 0 {
 		var unlockRecord models.UnlockRecord
 		if err := database.DB.Where("user_id = ? AND topic_id = ?", userID, topic.ID).First(&unlockRecord).Error; err == nil {
 			isUnlocked = true
