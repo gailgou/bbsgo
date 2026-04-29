@@ -77,12 +77,16 @@ func SetupRoutes() *mux.Router {
 	auth.HandleFunc("/user/follow-topics", handlers.GetFollowTopics).Methods("GET") // 获取关注动态
 	auth.HandleFunc("/user/badges", handlers.GetUserBadges).Methods("GET")          // 获取用户勋章
 	auth.HandleFunc("/user/reports", handlers.GetUserReports).Methods("GET")        // 获取我的举报
+	auth.HandleFunc("/user/lifecycle-logs", handlers.GetLifecycleLogs).Methods("GET")    // 获取生命周期操作日志
+	auth.HandleFunc("/user/recycle-topics", handlers.GetRecycleTopics).Methods("GET")    // 获取回收站帖子
 
 	// 话题操作
 	auth.HandleFunc("/topics", handlers.CreateTopic).Methods("POST")          // 创建话题
 	auth.HandleFunc("/topics/{id}", handlers.UpdateTopic).Methods("PUT")      // 更新话题
 	auth.HandleFunc("/topics/{id}", handlers.DeleteTopic).Methods("DELETE")   // 删除话题
 	auth.HandleFunc("/topics/{id}/pin", handlers.UserPinTopic).Methods("PUT") // 作者置顶/取消置顶
+	auth.HandleFunc("/topics/{id}/restore", handlers.RestoreTopic).Methods("PUT") // 从回收站恢复帖子
+	auth.HandleFunc("/topics/{id}/lifecycle", handlers.UpdateTopicLifecycle).Methods("PUT") // 更新帖子生命周期设置
 
 	// 评论操作
 	auth.HandleFunc("/topics/{id}/comments", handlers.CreateComment).Methods("POST")                      // 创建评论
@@ -290,12 +294,16 @@ func SetupAPIRoutes(api *mux.Router) {
 	auth.HandleFunc("/user/follow-topics", handlers.GetFollowTopics).Methods("GET") // 获取关注动态
 	auth.HandleFunc("/user/badges", handlers.GetUserBadges).Methods("GET")          // 获取用户勋章
 	auth.HandleFunc("/user/reports", handlers.GetUserReports).Methods("GET")        // 获取我的举报
+	auth.HandleFunc("/user/lifecycle-logs", handlers.GetLifecycleLogs).Methods("GET")    // 获取生命周期操作日志
+	auth.HandleFunc("/user/recycle-topics", handlers.GetRecycleTopics).Methods("GET")    // 获取回收站帖子
 
 	// 话题操作
 	auth.HandleFunc("/topics", handlers.CreateTopic).Methods("POST")          // 创建话题
 	auth.HandleFunc("/topics/{id}", handlers.UpdateTopic).Methods("PUT")      // 更新话题
 	auth.HandleFunc("/topics/{id}", handlers.DeleteTopic).Methods("DELETE")   // 删除话题
 	auth.HandleFunc("/topics/{id}/pin", handlers.UserPinTopic).Methods("PUT") // 作者置顶/取消置顶
+	auth.HandleFunc("/topics/{id}/restore", handlers.RestoreTopic).Methods("PUT") // 从回收站恢复帖子
+	auth.HandleFunc("/topics/{id}/lifecycle", handlers.UpdateTopicLifecycle).Methods("PUT") // 更新帖子生命周期设置
 
 	// 评论操作
 	auth.HandleFunc("/topics/{id}/comments", handlers.CreateComment).Methods("POST")                      // 创建评论

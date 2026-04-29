@@ -7,6 +7,7 @@ import (
 	"bbsgo/fileserver"
 	"bbsgo/routes"
 	"bbsgo/seed"
+	"bbsgo/services"
 	"context"
 	"flag"
 	"log"
@@ -37,6 +38,9 @@ func Init() {
 	cache.Init()
 	config.InitConfigCache()
 	seed.Init()
+	
+	// 初始化生命周期服务
+	services.GetTopicLifecycleService()
 }
 
 // SetupRouter 设置路由
@@ -84,10 +88,19 @@ func NewServer(addr string) *Server {
 // Start 启动服务器
 func (s *Server) Start() error {
 	log.Printf("server starting on %s...", s.Addr)
+	
+	// 启动生命周期定时任务服务
+	lifecycleService := services.GetTopicLifecycleService()
+	lifecycleService.Start()
+	
 	return s.Srv.ListenAndServe()
 }
 
 // Shutdown 关闭服务器
 func (s *Server) Shutdown(ctx context.Context) error {
+	// 停止生命周期定时任务服务
+	lifecycleService := services.GetTopicLifecycleService()
+	lifecycleService.Stop()
+	
 	return s.Srv.Shutdown(ctx)
 }

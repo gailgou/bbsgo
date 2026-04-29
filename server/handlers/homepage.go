@@ -136,16 +136,21 @@ func doFetchTopicsForHome(page, pageSize int) ([]TopicWithPoll, int64, error) {
 	var topics []models.Topic
 	var total int64
 
-	// 统计总数
-	if err := database.DB.Model(&models.Topic{}).Count(&total).Error; err != nil {
+	// 统计总数 - 排除隐藏的帖子和回收站的帖子
+	if err := database.DB.Model(&models.Topic{}).
+		Where("is_hidden = ?", false).
+		Where("is_in_recycle = ?", false).
+		Count(&total).Error; err != nil {
 		return nil, 0, err
 	}
 
 	// 计算偏移量
 	offset := (page - 1) * pageSize
 
-	// 查询列表
+	// 查询列表 - 排除隐藏的帖子和回收站的帖子
 	if err := database.DB.Preload("User").Preload("Forum").Preload("Tags").
+		Where("is_hidden = ?", false).
+		Where("is_in_recycle = ?", false).
 		Order("is_pinned DESC, created_at DESC").
 		Offset(offset).
 		Limit(pageSize).
